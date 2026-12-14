@@ -239,7 +239,7 @@ load_view :: proc(path: string) -> (view: Splat_View, err: ospz.Spz_Error) {
 
 	for i in 0 ..< n {
         px := cloud.positions[i*3+0]
-        py := -cloud.positions[i*3+1]   // flip Y
+        py := cloud.positions[i*3+1]   // flip Y
         pz := cloud.positions[i*3+2]
 		if !is_finite(px) || !is_finite(py) || !is_finite(pz) do continue
 
