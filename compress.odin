@@ -135,6 +135,20 @@ zstd_compress_all :: proc(
 	out = make([][]u8, n, allocator)
 	errs := make([]Spz_Error, n, context.temp_allocator)
 
+	// The workers allocate at once: their chunks from `allocator`, ozstd's
+	// state from the task's allocator. Either may be an arena with no lock
+	// (the caller's temp allocator is one), and two workers handed the same
+	// memory overwrite each other's frames, so both go through a mutex; one
+	// mutex when they are the same allocator.
+	out_lock, work_lock: mem.Mutex_Allocator
+	mem.mutex_allocator_init(&out_lock, allocator)
+	chunk_allocator := mem.mutex_allocator(&out_lock)
+	work_allocator := chunk_allocator
+	if context.allocator != allocator {
+		mem.mutex_allocator_init(&work_lock, context.allocator)
+		work_allocator = mem.mutex_allocator(&work_lock)
+	}
+
 	Compress_Shared :: struct {
 		srcs:      [][]u8,
 		out:       [][]u8,
@@ -147,7 +161,7 @@ zstd_compress_all :: proc(
 		out       = out,
 		errs      = errs,
 		level     = level,
-		allocator = allocator,
+		allocator = chunk_allocator,
 	}
 
 	workers := zstd_batch_workers(n)
@@ -165,7 +179,7 @@ zstd_compress_all :: proc(
 	}
 
 	for i in 0 ..< n {
-		thread.pool_add_task(&pool, context.allocator, worker, &shared, i)
+		thread.pool_add_task(&pool, work_allocator, worker, &shared, i)
 	}
 	thread.pool_finish(&pool)
 
